@@ -1,0 +1,36 @@
+/* Strom předků. Stav nese barva, typ čáry i popisek – musí být čitelný i bez barev. */
+.s-doc { --s: #3f7d4a; --s-text: #2f6a3a; --s-bg: #f0f8f0; --s-cara: none; }
+.s-prob { --s: #c98a1f; --s-text: #875708; --s-bg: #fff7e3; --s-cara: 6 4; }
+.s-fam { --s: #5b86b0; --s-text: #3e6488; --s-bg: #eff5fb; --s-cara: 2 3; }
+.s-unk { --s: #a9a196; --s-text: #6f675d; --s-bg: #f1ede6; --s-cara: 2 5; }
+
+.strom { font-family: var(--sans); }
+.strom .ram { fill: var(--s-bg); stroke: var(--s); stroke-width: 1.6; stroke-dasharray: var(--s-cara); }
+.strom .pruh { fill: var(--s); }
+.strom .jm { font-size: 13.5px; font-weight: 600; fill: #1f1a15; }
+.strom .s-prob .jm, .strom .s-unk .jm { font-style: italic; }
+.strom .ro { font-size: 12px; fill: #5e5245; }
+.strom .sv { font-size: 11px; font-weight: 600; fill: var(--s-text); }
+.strom .rod { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; fill: #5a4632; }
+.strom .vetev { fill: none; stroke: var(--s); stroke-width: 2.4; stroke-dasharray: var(--s-cara); }
+.strom a { cursor: pointer; text-decoration: none; }
+.strom a:hover .ram, .strom a:focus-visible .ram { stroke-width: 3; }
+.strom .hit .ram { stroke: #d7302a; stroke-width: 4; stroke-dasharray: none; }
+.strom .prepinac { cursor: pointer; outline: none; }
+.strom .prepinac rect { fill: #fff; stroke: #8a7660; stroke-width: 1.3; }
+.strom .prepinac text { font-size: 11.5px; font-weight: 700; fill: #3b2e22; }
+.strom .prepinac:hover rect, .strom .prepinac:focus-visible rect { fill: #f3e6d4; stroke: #3b2e22; stroke-width: 2.2; }
+
+body:has(.strom-stage) { display: flex; flex-direction: column; height: 100dvh; }
+main.full:has(.strom-stage) { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; }
+.strom-stage { flex: 1; min-height: 340px; overflow: hidden; touch-action: none; cursor: grab; user-select: none; background: var(--bg); }
+.strom-stage:active { cursor: grabbing; }
+.strom-stage svg { width: 100%; height: 100%; display: block; }
+.fan-bar select { font: inherit; padding: 0.2rem 0.4rem; border: 1px solid #cfc5b6; border-radius: 6px; background: #fff; }
+
+.strom-legenda { display: flex; flex-wrap: wrap; gap: 0.3rem 1rem; margin: 0; padding: 0; list-style: none; font-size: 0.88rem; }
+.strom-legenda li { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--s-text); }
+.strom-legenda i { width: 1.7rem; height: 1rem; border: 2px solid var(--s); border-left-width: 6px; border-radius: 4px; background: var(--s-bg); }
+.strom-legenda .s-prob i { border-style: dashed; border-left-style: solid; }
+.strom-legenda .s-fam i { border-style: dotted; border-left-style: solid; }
+

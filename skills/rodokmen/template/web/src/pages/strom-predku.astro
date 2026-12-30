@@ -1,0 +1,181 @@
+---
+import '../styles/strom-predku.css';
+import Base from '../layouts/Base.astro';
+import StromPredkuLegenda from '../components/StromPredkuLegenda.astro';
+import * as data from '../lib/data.js';
+import { sestavUzly, kresli, otevritGenerace, generace } from '../lib/strom-predku.js';
+const uzly = sestavUzly(data);
+const VYCHOZI = 5;
+const maxGen = Math.max(...Object.keys(uzly).map((k) => generace(Number(k)))) + 1;
+const start = kresli(uzly, otevritGenerace(uzly, VYCHOZI));
+const names = [...new Set(Object.values(uzly).filter((u) => u.h).map((u) => u.n))].sort((a, b) => a.localeCompare(b, 'cs'));
+const volby = Array.from({ length: Math.max(0, maxGen - 2) }, (_, i) => i + 3);
+---
+<Base title="Strom předků" full>
+  <div class="fan-bar">
+    <strong>Strom předků</strong>
+    <form class="fan-search" autocomplete="off">
+      <input list="strom-jmena" placeholder="Najít předka…" aria-label="Najít předka" />
+      <datalist id="strom-jmena">{names.map((n) => <option value={n} />)}</datalist>
+      <button type="submit">Najít</button>
+    </form>
+    <span class="small strom-nalez" role="status"></span>
+    <label class="small">Zobrazit <select id="strom-gen" autocomplete="off">
+      <option value="" hidden>vlastní výběr</option>
+      {volby.map((n) => <option value={n} selected={n === Math.min(VYCHOZI, maxGen)}>{n === maxGen ? `všech ${n}` : n} {n < 5 ? 'generace' : 'generací'}</option>)}
+    </select></label>
+    <span class="fan-btns">
+      <button type="button" data-z="1.4" aria-label="Přiblížit">+</button>
+      <button type="button" data-z="0.714" aria-label="Oddálit">−</button>
+      <button type="button" data-z="0">Celý</button>
+    </span>
+    <StromPredkuLegenda />
+    <span class="small muted fan-hint">Vlevo {uzly[1].n}, doprava vždy o generaci starší (nahoře otec, dole matka). Tlačítko +číslo rozbalí větev, klepnutí na jméno otevře stránku předka.</span>
+  </div>
+  <div class="strom-stage">
+    <svg class="strom" xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${start.sirka} ${start.vyska}`} set:html={start.svg} />
+  </div>
+  <script type="application/json" id="strom-data" is:inline set:html={JSON.stringify(uzly).replace(/</g, '\\u003c')} />
+
+  <script>
+    import { kresli, otevritGenerace, rodice, KARTA } from '../lib/strom-predku.js';
+
+    type Uzel = { n: string; y: string; s: string; h?: string };
+    const uzly: Record<number, Uzel> = JSON.parse(document.getElementById('strom-data')!.textContent!);
+    const stage = document.querySelector<HTMLElement>('.strom-stage')!;
+    const svg = stage.querySelector('svg')!;
+    const vyber = document.querySelector<HTMLSelectElement>('#strom-gen')!;
+    const nalez = document.querySelector<HTMLElement>('.strom-nalez')!;
+
+    let otevrene: Set<number> = otevritGenerace(uzly, Number(vyber.value) || 5);
+    let plan: ReturnType<typeof kresli>;
+    let zvyrazneny = 0;
+    // levý horní roh výřezu (v souřadnicích stromu) a měřítko (px obrazovky na jednotku)
+    let x = 0, y = 0, s = 1;
+
+    const pohled = () => svg.setAttribute('viewBox', `${x} ${y} ${stage.clientWidth / s} ${stage.clientHeight / s}`);
+    const naVysku = () => Math.min(stage.clientWidth / plan.sirka, stage.clientHeight / plan.vyska);
+    const prekresli = () => {
+      plan = kresli(uzly, otevrene);
+      svg.innerHTML = plan.svg;
+      if (zvyrazneny) svg.querySelector(`[data-k="${zvyrazneny}"]`)?.classList.add('hit');
+    };
+    const cely = () => {
+      s = Math.min(1.2, naVysku());
+      x = (plan.sirka - stage.clientWidth / s) / 2;
+      y = (plan.vyska - stage.clientHeight / s) / 2;
+      pohled();
+    };
+    /** Výchozí pohled: celý strom, a když by byl nečitelně malý, začátek u výchozí osoby. */
+    const uvod = () => {
+      if (naVysku() >= 0.6) return cely();
+      s = 0.85; x = 0;
+      y = plan.pozice.get(1)!.y + KARTA.h / 2 - stage.clientHeight / s / 2;
+      pohled();
+    };
+    const zoom = (f: number, cx?: number, cy?: number) => {
+      const r = stage.getBoundingClientRect();
+      const px = (cx ?? r.left + r.width / 2) - r.left, py = (cy ?? r.top + r.height / 2) - r.top;
+      const nove = Math.min(3, Math.max(Math.min(naVysku(), 0.6) * 0.8, s * f));
+      x += px / s - px / nove; y += py / s - py / nove; s = nove;
+      pohled();
+    };
+
+    const prepni = (k: number) => {
+      const pred = plan.pozice.get(k)!;
+      if (otevrene.has(k)) otevrene.delete(k);
+      else {   // dvě generace naráz, ať se do hloubky neklepe po jedné; hlubší předci začínají sbalení
+        for (const o of [...otevrene]) for (let a = o >> 1; a; a >>= 1) if (a === k) otevrene.delete(o);
+        otevrene.add(k);
+        for (const r of rodice(uzly, k)) if (rodice(uzly, r).length) otevrene.add(r);
+      }
+      vyber.value = '';
+      prekresli();
+      const po = plan.pozice.get(k)!;   // karta zůstane na obrazovce na svém místě
+      x += po.x - pred.x; y += po.y - pred.y;
+      if (otevrene.has(k)) {   // noví předci by byli za pravým okrajem → posunout, ale rozbalenou kartu nechat vidět
+        const videt = [k, ...rodice(uzly, k), ...rodice(uzly, k).flatMap((r) => rodice(uzly, r))];
+        const pravy = Math.max(...videt.map((v) => plan.pozice.get(v)?.x ?? 0)) + KARTA.w + 50;
+        x = Math.max(x, Math.min(pravy - stage.clientWidth / s, po.x - 20));
+      }
+      pohled();
+      svg.querySelector<SVGGElement>(`[data-t="${k}"]`)?.focus({ preventScroll: true });
+    };
+
+    stage.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      let d = e.deltaY;
+      if (e.deltaMode === 1) d *= 33; else if (e.deltaMode === 2) d *= 300;   // řádky / stránky → px
+      d = Math.max(-120, Math.min(120, d));
+      zoom(Math.exp(-d * (e.ctrlKey ? 0.012 : 0.0022)), e.clientX, e.clientY);
+    }, { passive: false });
+
+    // posun myší nebo prstem, přiblížení dvěma prsty
+    const prsty = new Map<number, { x: number; y: number }>();
+    let posun = 0, sevreni = 0;
+    stage.addEventListener('pointerdown', (e) => {
+      if (!prsty.size) posun = 0;
+      prsty.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    });
+    stage.addEventListener('pointermove', (e) => {
+      const pred = prsty.get(e.pointerId);
+      if (!pred) return;
+      prsty.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (prsty.size === 2) {
+        const [a, b] = [...prsty.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (sevreni) zoom(d / sevreni, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        sevreni = d; posun += 10;
+        return;
+      }
+      const dx = e.clientX - pred.x, dy = e.clientY - pred.y;
+      posun += Math.abs(dx) + Math.abs(dy);
+      if (posun > 4) { stage.setPointerCapture(e.pointerId); x -= dx / s; y -= dy / s; pohled(); }
+    });
+    const pust = (e: PointerEvent) => { prsty.delete(e.pointerId); if (prsty.size < 2) sevreni = 0; };
+    stage.addEventListener('pointerup', pust);
+    stage.addEventListener('pointercancel', pust);
+    stage.addEventListener('pointerleave', pust);
+    stage.addEventListener('dragstart', (e) => e.preventDefault());
+    stage.addEventListener('click', (e) => {
+      if (posun > 4 && e.detail) { e.preventDefault(); e.stopPropagation(); return; }   // konec tažení, ne klepnutí
+      const t = (e.target as Element).closest<SVGGElement>('[data-t]');
+      if (t) prepni(Number(t.dataset.t));
+    }, true);
+    stage.addEventListener('keydown', (e) => {
+      const t = (e.target as Element).closest<SVGGElement>('[data-t]');
+      if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); prepni(Number(t.dataset.t)); }
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('.fan-btns button').forEach((b) =>
+      b.addEventListener('click', () => { const z = Number(b.dataset.z); if (z) zoom(z); else cely(); }));
+    vyber.addEventListener('change', () => { otevrene = otevritGenerace(uzly, Number(vyber.value)); prekresli(); uvod(); });
+
+    // hledání: rozbalí cestu k předkovi a ukáže ho; další stisk „Najít“ přejde na dalšího stejného jména
+    const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    let dotaz = '', shody: number[] = [], poradi = 0;
+    document.querySelector('.fan-search')!.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = norm((e.currentTarget as HTMLFormElement).querySelector('input')!.value.trim());
+      if (!q) return;
+      if (q === dotaz && shody.length) poradi = (poradi + 1) % shody.length;
+      else {
+        dotaz = q; poradi = 0;
+        shody = Object.keys(uzly).map(Number).filter((k) => uzly[k].h && norm(`${uzly[k].n} ${uzly[k].y}`).includes(q));
+      }
+      if (!shody.length) { nalez.textContent = 'Nikdo takový ve stromu není.'; return; }
+      nalez.textContent = shody.length > 1 ? `${poradi + 1}. z ${shody.length} – „Najít“ ukáže dalšího` : '';
+      zvyrazneny = shody[poradi];
+      for (let a = zvyrazneny >> 1; a; a >>= 1) if (!otevrene.has(a)) { otevrene.add(a); vyber.value = ''; }
+      prekresli();
+      const p = plan.pozice.get(zvyrazneny)!;
+      s = 1;
+      x = p.x + KARTA.w / 2 - stage.clientWidth / 2; y = p.y + KARTA.h / 2 - stage.clientHeight / 2;
+      pohled();
+    });
+
+    new ResizeObserver(pohled).observe(stage);
+    prekresli();
+    uvod();
+  </script>
+</Base>

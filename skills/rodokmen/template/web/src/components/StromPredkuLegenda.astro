@@ -1,0 +1,13 @@
+---
+import { people } from '../lib/data.js';
+const predci = Object.values(people).filter((p) => p.k > 1);
+const pocet = (...st) => predci.filter((p) => st.includes(p.st)).length;
+const polozky = [
+  ['doc', '✓ doloženo matrikou', pocet('doc')],
+  ['prob', '? pravděpodobné', pocet('prob', 'mh')],
+  ['fam', '⌂ údaj od rodiny', pocet('fam')],
+].filter(([, , n]) => n);
+---
+<ul class="strom-legenda" aria-label="Vysvětlivky">
+  {polozky.map(([t, popis, n]) => <li class={`s-${t}`}><i></i>{popis} <b>{n}</b></li>)}
+</ul>
